@@ -52,7 +52,8 @@ void findProcess() {
 void inject(int argc, const char *argv[]) {
     auto inject = std::make_unique<Inject>();
     inject->doInject(argc, argv);
-    // inject->freeLibrary();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20000));
+    inject->freeLibrary();
 }
 
 void unInject(int argc, const char *argv[]) {
@@ -77,7 +78,7 @@ void processList() {
 
     auto process = std::make_unique<ProcessHook>();
     // process->getProcesses();
-    process->getProcessesNT();
+    // process->getProcessesNT();
     // process->removeHooks();
     // process->getProcessesNT();
 }
@@ -87,6 +88,7 @@ int main(int argc, const char *argv[]) {
     signal(SIGFPE, handler);
     // findProcess();
     inject(argc, argv);
+    // unInject(argc, argv);
     // hook();
     // processList();
     // auto dllPath = "C:\\GIT\\Cpp\\HelloDll\\cmake-build-debug\\libHelloDll.dll";

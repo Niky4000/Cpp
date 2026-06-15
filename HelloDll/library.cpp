@@ -1,13 +1,8 @@
 #include "library.h"
 #include <windows.h>
 #include <iostream>
-// #include "src/Process.cpp"
-// #include "src/Inject.cpp"
-// #include "src/Hook.cpp"
 #include "src/ProcessHook.cpp"
-// #include <thread>
 #include <chrono>
-// #include <csignal>
 
 extern "C" __declspec(dllexport)
 int sum(int a, int b) {
@@ -25,18 +20,6 @@ void unHookProcessList() {
     delete processHook;
 }
 
-// LONG CALLBACK VectoredHandler(EXCEPTION_POINTERS *e) {
-//     printf(
-//         "Exception: 0x%X at %p\n",
-//         e->ExceptionRecord->ExceptionCode,
-//         e->ExceptionRecord->ExceptionAddress
-//     );
-//     for (;;) {
-//         Sleep(1000);
-//     }
-//     return EXCEPTION_CONTINUE_SEARCH;
-// }
-
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {
     switch (ul_reason_for_call) {
         case DLL_PROCESS_ATTACH:
@@ -46,6 +29,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
             break;
 
         case DLL_PROCESS_DETACH:
+            unHookProcessList();
             break;
     }
     return TRUE;
