@@ -1,4 +1,5 @@
 #include <iostream>
+#include <windows.h>
 #include "src/Process.cpp"
 #include "src/Inject.cpp"
 #include "src/Hook.cpp"
@@ -6,6 +7,7 @@
 #include <thread>
 #include <chrono>
 #include <csignal>
+#include <set>
 // TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
 
 class Inject;
@@ -49,11 +51,14 @@ void findProcess() {
     }
 }
 
-void inject(int argc, const char *argv[]) {
+void inject(std::string dllPath) {
     auto inject = std::make_unique<Inject>();
-    inject->doInject(argc, argv);
-    std::this_thread::sleep_for(std::chrono::milliseconds(20000));
-    inject->freeLibrary();
+    while (true) {
+        inject->doInject(dllPath);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    // std::this_thread::sleep_for(std::chrono::milliseconds(20000));
+    // inject->freeLibrary();
 }
 
 void unInject(int argc, const char *argv[]) {
@@ -72,27 +77,83 @@ void hook() {
     MessageBox(0, "Hello, World!!! Text!!!", "Hello, World!!! Caption!!!", MB_OK);
 }
 
+bool isRunningAsAdmin() {
+    HANDLE hToken = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hToken)) {
+        return false;
+    }
+    TOKEN_ELEVATION elevation{};
+    DWORD size = sizeof(elevation);
+    BOOL ok = GetTokenInformation(hToken, TokenElevation, &elevation, sizeof(elevation), &size);
+    CloseHandle(hToken);
+    return ok && elevation.TokenIsElevated;
+}
+
 void processList() {
     BYTE *buffer = (BYTE *) malloc(100000);
     free(buffer);
 
-    auto process = std::make_unique<ProcessHook>();
+    // auto process = std::make_unique<ProcessHook>();
+    auto process = std::make_unique<Process>();
     // process->getProcesses();
-    // process->getProcessesNT();
+    process->getProcessesNT(true);
     // process->removeHooks();
     // process->getProcessesNT();
 }
 
+int getIndexOf(std::vector<std::string> vec, std::string name) {
+    auto it = std::find(vec.begin(), vec.end(), name);
+    if (it != vec.end()) {
+        size_t index = std::distance(vec.begin(), it);
+        return index;
+    } else {
+        return -1;
+    }
+}
+
+std::string getConfig(std::string arg, std::vector<std::string> argList) {
+    int indexOf = getIndexOf(argList, arg);
+    if (indexOf >= 0) {
+        return argList.at(indexOf + 1);
+    } else {
+        return "";
+    }
+}
+
+std::vector<std::string> getConfigList(std::string arg, std::vector<std::string> argList) {
+    std::vector<std::string> list;
+    int indexOf = getIndexOf(argList, arg);
+    if (indexOf >= 0) {
+        for (int i = indexOf; i < argList.size(); i++) {
+            std::string value = argList.at(i);
+            if (value.starts_with("-")) {
+                break;
+            } else {
+                list.push_back(value);
+            }
+        }
+    }
+    return list;
+}
+
 int main(int argc, const char *argv[]) {
     // TIP Press <shortcut actionId="RenameElement"/> when your caret is at the <b>lang</b> variable name to see how CLion can help you rename it.
+    std::vector<std::string> argList(argv, argv + argc);
+    std::unordered_set<std::string> argSet(argList.begin(), argList.end());
     signal(SIGFPE, handler);
-    // findProcess();
-    inject(argc, argv);
-    // unInject(argc, argv);
-    // hook();
-    // processList();
-    // auto dllPath = "C:\\GIT\\Cpp\\HelloDll\\cmake-build-debug\\libHelloDll.dll";
-    // HMODULE dll = LoadLibraryA(dllPath);
+    if (argSet.contains("-fp")) {
+        findProcess();
+    } else if (argSet.contains("-j")) {
+        // inject
+        std::string dllPath = getConfig("-j", argList);
+        inject(dllPath);
+    } else if (argSet.contains("-uj")) {
+        // uninject
+        unInject(argc, argv);
+    } else if (argSet.contains("-p")) {
+        processList();
+    } else if (argSet.contains("-isa")) {
+        std::cout << (isRunningAsAdmin() ? "admin" : "user") << std::endl;
+    }
     return 0;
-    // TIP See CLion help at <a href="https://www.jetbrains.com/help/clion/">jetbrains.com/help/clion/</a>. Also, you can try interactive lessons for CLion by selecting 'Help | Learn IDE Features' from the main menu.
 }

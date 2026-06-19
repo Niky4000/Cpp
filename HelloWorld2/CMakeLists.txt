@@ -14,6 +14,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_subdirectory(minhook)
 add_executable(hwd main.cpp)
+#add_executable(hwd WIN32 main.cpp)
 target_link_libraries(hwd PRIVATE minhook)
 target_link_options(hwd PRIVATE -static -static-libgcc -static-libstdc++)
 

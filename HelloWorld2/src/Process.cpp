@@ -71,57 +71,6 @@ protected:
         return WStringToString(GetProcessCommandLineW(pid));
     }
 
-    std::unordered_map<DWORD, ProcessBean> getProcessesNT() {
-        // std::unordered_map<int, ProcessBean *> map;
-        // ProcessBean bean = {(HANDLE) 8L, L"Hello", L"Hello2"};
-        // map.insert({2, &bean});
-
-        std::unordered_map<DWORD, ProcessBean> processMap;
-        auto ntdll = GetModuleHandleA("ntdll.dll");
-        auto NtQuerySystemInformation = (pNtQuerySystemInformation) GetProcAddress(ntdll, "NtQuerySystemInformation");
-        ULONG size = 0;
-        // 1. узнать размер буфера
-        NTSTATUS status0 = NtQuerySystemInformation((SYSTEM_INFORMATION_CLASS) 5, nullptr, 0, &size);
-        std::wcout << L"status1 = 0x" << std::hex << status0 << std::endl;
-        std::wcout << L"size = " << std::dec << size << std::endl;
-        BYTE *buffer = (BYTE *) malloc(size);
-        // 2. получить данные
-        NTSTATUS status = NtQuerySystemInformation((SYSTEM_INFORMATION_CLASS) 5, buffer, size, &size);
-        if (status != 0) {
-            std::cout << "Failed\n";
-            return processMap;
-        }
-        std::wcout << L"status2 = 0x" << std::hex << status << std::endl;
-        std::wcout << L"Got process list" << std::endl;
-
-        BYTE *ptr = buffer;
-        while (true) {
-            auto spi = (SYSTEM_PROCESS_INFORMATION *) ptr;
-
-            // имя процесса (может быть пустым)
-            if (spi->ImageName.Buffer) {
-                std::wstring cmd = GetProcessCommandLineW((DWORD) (ULONG_PTR) spi->UniqueProcessId);
-                ProcessBean bean = {spi->UniqueProcessId, spi->ImageName.Buffer, cmd};
-                processMap.insert(std::make_pair((DWORD) bean.pid, bean));
-                // std::wcout << spi->ImageName.Buffer << L"  PID: " << (DWORD) (ULONG_PTR) spi->UniqueProcessId << std::endl;
-            } else {
-                // std::wcout << L"[Idle/System]" << L" PID: " << (DWORD) (ULONG_PTR) spi->UniqueProcessId << std::endl;
-                ProcessBean bean = {spi->UniqueProcessId, L"", L""};
-                processMap.insert(std::make_pair((DWORD) bean.pid, bean));
-            }
-
-            // конец списка
-            if (spi->NextEntryOffset == 0)
-                break;
-
-            // переход к следующему элементу
-            ptr += spi->NextEntryOffset;
-        }
-
-        free(buffer);
-        return processMap;
-    }
-
     std::string exec(const char *cmd) {
         std::array<char, 128> buffer;
         std::string result;
@@ -195,6 +144,62 @@ public:
     Process(/* args */);
 
     ~Process();
+
+    std::unordered_map<DWORD, ProcessBean> getProcessesNT() {
+        return getProcessesNT(false);
+    }
+
+    std::unordered_map<DWORD, ProcessBean> getProcessesNT(bool print) {
+        std::unordered_map<DWORD, ProcessBean> processMap;
+        auto ntdll = GetModuleHandleA("ntdll.dll");
+        auto NtQuerySystemInformation = (pNtQuerySystemInformation) GetProcAddress(ntdll, "NtQuerySystemInformation");
+        ULONG size = 0;
+        // 1. узнать размер буфера
+        NTSTATUS status0 = NtQuerySystemInformation((SYSTEM_INFORMATION_CLASS) 5, nullptr, 0, &size);
+        // std::wcout << L"status1 = 0x" << std::hex << status0 << std::endl;
+        // std::wcout << L"size = " << std::dec << size << std::endl;
+        BYTE *buffer = (BYTE *) malloc(size);
+        // 2. получить данные
+        NTSTATUS status = NtQuerySystemInformation((SYSTEM_INFORMATION_CLASS) 5, buffer, size, &size);
+        if (status != 0) {
+            // std::cout << "Failed\n";
+            return processMap;
+        }
+        // std::wcout << L"status2 = 0x" << std::hex << status << std::endl;
+        // std::wcout << L"Got process list" << std::endl;
+
+        BYTE *ptr = buffer;
+        while (true) {
+            auto spi = (SYSTEM_PROCESS_INFORMATION *) ptr;
+
+            // имя процесса (может быть пустым)
+            if (spi->ImageName.Buffer) {
+                std::wstring cmd = GetProcessCommandLineW((DWORD) (ULONG_PTR) spi->UniqueProcessId);
+                ProcessBean bean = {spi->UniqueProcessId, spi->ImageName.Buffer, cmd};
+                processMap.insert(std::make_pair((DWORD) bean.pid, bean));
+                if (print) {
+                    std::wcout << spi->ImageName.Buffer << L"  PID: " << (DWORD) (ULONG_PTR) spi->UniqueProcessId <<
+                            L" cmd: " << cmd << std::endl;
+                }
+            } else {
+                ProcessBean bean = {spi->UniqueProcessId, L"", L""};
+                processMap.insert(std::make_pair((DWORD) bean.pid, bean));
+                if (print) {
+                    std::wcout << L"[Idle/System]" << L" PID: " << (DWORD) (ULONG_PTR) spi->UniqueProcessId <<
+                            std::endl;
+                }
+            }
+
+            // конец списка
+            if (spi->NextEntryOffset == 0)
+                break;
+
+            // переход к следующему элементу
+            ptr += spi->NextEntryOffset;
+        }
+        free(buffer);
+        return processMap;
+    }
 
     void getProcessList() {
 #ifdef _WIN32

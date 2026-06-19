@@ -9,6 +9,7 @@
 class Inject : public Process {
 private:
     std::unordered_set<std::wstring> processNameSet = {L"procexp64.exe", L"Taskmgr.exe"};
+    std::unordered_set<DWORD> processIdSet;
 
     DWORD findProcessId(const std::wstring &processName) {
         PROCESSENTRY32W entry;
@@ -88,54 +89,64 @@ public:
 
     ~Inject();
 
-    void doInject(int argc, const char *argv[]) {
-        // auto pid = findProcessId(L"notepad.exe");
-        // auto pid = findProcessId(L"notepad++.exe");
-        // auto pid = findProcessId(L"Taskmgr.exe");
-        // auto pid = findProcessId(L"procexp64.exe");
-
+    void doInject(std::string dll) {
         std::unordered_map<DWORD, ProcessBean> processMap = Process::getProcessesNT();
+        for (auto it = processIdSet.begin();
+             it != processIdSet.end();) {
+            if (!processMap.contains(*it)) {
+                it = processIdSet.erase(it);
+            } else {
+                ++it;
+            }
+        }
         for (const auto [pid, processBean]: processMap) {
-            if (processBean.name.length() == 0 || !processNameSet.contains(
-                    processBean.name)) {
+            if (processBean.name.length() == 0 || !processNameSet.contains(processBean.name)) {
                 continue;
             }
-            // DWORD pid = (DWORD) (ULONG_PTR) processBean.pid;
-            // auto pid = findProcessId(L"procexp64.exe");
             if (!pid) {
-                std::cout << "No such process!" << std::endl;
+                // std::cout << "No such process!" << std::endl;
                 continue;
             }
-            HANDLE hProcess = OpenProcess(PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_CREATE_THREAD, false, pid);
+            if (processIdSet.contains(pid)) {
+                // std::cout << "Already injected " << pid << "!" << std::endl;
+                continue;
+            }
+            HANDLE hProcess = OpenProcess(
+                PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
+                PROCESS_VM_READ, false, pid);
             if (!hProcess) {
-                std::cout << "OpenProcess failed!" << std::endl;
+                // std::cout << "OpenProcess failed!" << std::endl;
+                continue;
+            }
+            HMODULE hMod = FindModule(pid, L"libHelloDll.dll");
+            if (hMod) {
+                processIdSet.insert(pid);
                 continue;
             }
             long dwSize = 1 << 12;
             auto p = VirtualAllocEx(hProcess, nullptr, dwSize, MEM_COMMIT | MEM_RESERVE,PAGE_READWRITE);
             if (!p) {
-                std::cout << "VirtualAllocEx failed!" << std::endl;
+                // std::cout << "VirtualAllocEx failed!" << std::endl;
                 continue;
             }
             // auto dll = "C:\\GIT\\Cpp\\HelloDll\\cmake-build-debug-mingw\\libHelloDll.dll";
-            auto dll = "C:\\GIT\\Cpp\\HelloDll\\cmake-build-debug-visual-studio\\libHelloDll.dll";
-            HMODULE remoteDll;
-            if (WriteProcessMemory(hProcess, p, dll, strlen(dll) + 1, nullptr)) {
+            // auto dll = "C:\\GIT\\Cpp\\HelloDll\\cmake-build-debug-visual-studio\\libHelloDll.dll";
+            if (WriteProcessMemory(hProcess, p, dll.c_str(), strlen(dll.c_str()) + 1, nullptr)) {
                 auto hThread = CreateRemoteThread(hProcess, nullptr, 0,
                                                   (LPTHREAD_START_ROUTINE) GetProcAddress(
                                                       GetModuleHandle("kernel32.dll"), "LoadLibraryA"), p, 0, nullptr);
                 if (!hThread) {
-                    std::cout << "CRT failed: " << GetLastError() << std::endl;
+                    // std::cout << "CRT failed: " << GetLastError() << std::endl;
                 } else {
                     WaitForSingleObject(hThread, INFINITE);
                     DWORD exitCode = 0;
                     GetExitCodeThread(hThread, &exitCode);
-                    std::cout << "Exit code: " << std::hex << exitCode << std::endl;
-                    // remoteAddr = exitCode;
-                    remoteDll = (HMODULE) exitCode;
-                    std::cout << "HMODULE = 0x" << std::hex << (uintptr_t) remoteDll << std::endl;
+                    // std::cout << "Exit code: " << std::hex << exitCode << std::endl;
                     BOOL b = VirtualFreeEx(hProcess, p, 0, MEM_RELEASE);
                     CloseHandle(hThread);
+                    if (exitCode != 0) {
+                        processIdSet.insert(pid);
+                    }
                 }
             }
             CloseHandle(hProcess);
@@ -166,7 +177,7 @@ public:
             if (hMod) {
                 // if (UnloadRemoteDLL(hProcess, pid, hMod)) {
                 // if (UnloadRemoteDLL2(hProcess, hMod)) {
-                    if (UnloadRemoteDLL(hProcess, hMod)) {
+                if (UnloadRemoteDLL(hProcess, hMod)) {
                     std::cout << "DLL unloaded\n";
                 } else {
                     std::cout << "Unload failed: " << GetLastError() << std::endl;
